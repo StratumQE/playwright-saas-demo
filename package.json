@@ -12,6 +12,7 @@
     "test": "playwright test",
     "test:smoke": "playwright test --grep @smoke",
     "test:ui": "playwright test --ui",
+    "test:flaky-check": "playwright test --grep @smoke --repeat-each=10",
     "report": "playwright show-report",
     "lint": "eslint .",
     "format": "prettier --write .",

@@ -15,6 +15,17 @@
 3. `getByTestId`
 4. CSS, last resort, kept inside a page object. Never XPath.
 
+## Fixtures and data
+
+- Need a user? Ask for `registeredUser` (exists, logged out) or `signedInUser` (browser already logged in).
+- Set up preconditions with the `api` fixture (for example `api.addToBasket(...)`), then test the UI.
+- Fixtures used only for their side effect are named with a leading underscore: `signedInUser: _user`.
+- Every test creates its own data. Never depend on data another test created.
+
+## Waiting
+
+- Wait for a real signal: a web-first assertion, a network response (`waitForResponse`), or a locator's content (`locator.filter({ hasText }).waitFor()`).
+
 ## Page objects
 
 - One class per page or component in `pages/`. Expose locators and user-level actions, not assertions.

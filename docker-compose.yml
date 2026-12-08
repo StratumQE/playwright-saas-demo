@@ -1,0 +1,6 @@
+# Local app under test. Intentionally vulnerable: keep it on localhost, never expose it publicly.
+services:
+  juice-shop:
+    image: bkimminich/juice-shop:v20.5.0
+    ports:
+      - '127.0.0.1:3000:3000'

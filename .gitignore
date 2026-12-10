@@ -162,3 +162,5 @@ test-results/
 blob-report/
 playwright/.cache/
 playwright/.auth/
+all-blob-reports/
+results.json

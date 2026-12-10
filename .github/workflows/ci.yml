@@ -1,0 +1,186 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 3 * * *' # nightly full suite, 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: Run each test this many times (10 = flake check)
+        default: '1'
+      grep:
+        description: Only tests matching this tag (empty = all tests)
+        default: '@smoke'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Cancel superseded runs on pull requests; never cancel runs on main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Must match @playwright/test in package.json; the e2e job fails fast if they drift.
+  PLAYWRIGHT_VERSION: 1.65.2
+
+jobs:
+  static:
+    name: lint and typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+
+  e2e:
+    name: e2e shard ${{ matrix.shard }}/${{ strategy.job-total }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Official image: browsers and system dependencies preinstalled, so no install step.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+    services:
+      juice-shop:
+        image: bkimminich/juice-shop:v20.5.0
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      # Inside a container job, services are reached by name, not localhost.
+      BASE_URL: http://juice-shop:3000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Check container matches @playwright/test
+        run: |
+          installed=$(node -p "require('@playwright/test/package.json').version")
+          if [ "$installed" != "$PLAYWRIGHT_VERSION" ]; then
+            echo "::error::@playwright/test is $installed but the container is $PLAYWRIGHT_VERSION. Update PLAYWRIGHT_VERSION and the container image in ci.yml."
+            exit 1
+          fi
+      - name: Wait for Juice Shop
+        run: node scripts/wait-for-app.mjs
+      - name: Run tests
+        env:
+          INPUT_GREP: ${{ inputs.grep }}
+          INPUT_REPEAT: ${{ inputs.repeat }}
+        run: |
+          # Pull requests and main: smoke gate. Nightly: everything. Manual: what was asked for.
+          case "$GITHUB_EVENT_NAME" in
+            schedule)          grep="" ;;
+            workflow_dispatch) grep="$INPUT_GREP" ;;
+            *)                 grep="@smoke" ;;
+          esac
+          echo "Running: ${grep:-all tests}, repeat ${INPUT_REPEAT:-1}"
+          npx playwright test ${grep:+--grep "$grep"} \
+            --repeat-each="${INPUT_REPEAT:-1}" \
+            --shard=${{ matrix.shard }}/${{ strategy.job-total }} \
+            --reporter=blob,github,list
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 3
+
+  # The one required status check. Its name stays fixed however many shards there are.
+  gate:
+    name: smoke tests
+    needs: [e2e]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: All shards passed
+        run: |
+          if [ "${{ needs.e2e.result }}" != "success" ]; then
+            echo "::error::e2e result: ${{ needs.e2e.result }}"
+            exit 1
+          fi
+
+  report:
+    name: merge report
+    needs: [e2e]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+      - name: Merge shard reports
+        run: npx playwright merge-reports --reporter=html,json ./all-blob-reports
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: results.json
+      - name: Write run summary
+        run: node scripts/ci-summary.mjs results.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
+      # Publishing is opt-in: set the repository variable PUBLISH_REPORT=true after
+      # enabling GitHub Pages with source "GitHub Actions".
+      - uses: actions/upload-pages-artifact@v5
+        if: ${{ vars.PUBLISH_REPORT == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        with:
+          path: playwright-report/
+
+  publish:
+    name: publish report
+    needs: [report]
+    if: ${{ !cancelled() && needs.report.result == 'success' && vars.PUBLISH_REPORT == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+  notify:
+    name: notify on failure
+    needs: [static, e2e]
+    # Only for main and nightly: pull request authors already see their own red checks.
+    if: ${{ failure() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post to Slack
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "SLACK_WEBHOOK_URL is not set; skipping. GitHub still emails the person who triggered the run."
+            exit 0
+          fi
+          text=":red_circle: ${GITHUB_REPOSITORY} ${GITHUB_WORKFLOW} failed on ${GITHUB_REF_NAME} (${GITHUB_EVENT_NAME}). ${RUN_URL}"
+          curl -fsS -X POST -H 'Content-Type: application/json' \
+            --data "$(node -e 'console.log(JSON.stringify({text: process.argv[1]}))' "$text")" \
+            "$SLACK_WEBHOOK_URL"

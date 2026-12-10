@@ -2,7 +2,7 @@
 
 End-to-end test suite built with **Playwright + TypeScript**, gated in **GitHub Actions**, running against [OWASP Juice Shop](https://github.com/juice-shop/juice-shop) in Docker.
 
-[![smoke](https://github.com/StratumQE/playwright-saas-demo/actions/workflows/smoke.yml/badge.svg)](https://github.com/StratumQE/playwright-saas-demo/actions/workflows/smoke.yml)
+[![ci](https://github.com/StratumQE/playwright-saas-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/StratumQE/playwright-saas-demo/actions/workflows/ci.yml)
 
 ## Quickstart
 
@@ -37,6 +37,22 @@ Stability: 150 of 150 passed with `--repeat-each=10` across 4 parallel workers. 
 - **`signedInUser` fixture.** Logs in through the API and hands the session to the browser, so tests start signed in and never click through the login screen (only the login tests do).
 - **Page objects** in `pages/` hold locators and user actions; tests hold the assertions.
 - **No sleeps.** Waits are tied to real signals (a network response, an element's content).
+
+## CI pipeline
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request, on `main`, nightly, and on demand.
+
+```
+lint and typecheck ─────────────────────────────────────────┐
+e2e shard 1/2 ─┬─> smoke tests (required check, blocks merge) ├─> notify on failure (main, nightly)
+e2e shard 2/2 ─┴─> merge report (HTML + run summary) ──> publish report (GitHub Pages, opt-in)
+```
+
+- **Sharded** across parallel jobs; one fixed `smoke tests` check gates merging however many shards there are.
+- **No browser install step:** tests run in the official Playwright container image.
+- **One merged report** with traces for every failure, plus a pass/fail/flaky summary on the run page.
+- **Nightly** run of the full suite; **manual** runs can repeat every test N times to hunt flaky tests.
+- **Red build?** Follow [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
 ## Layout
 

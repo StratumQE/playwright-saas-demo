@@ -8,11 +8,13 @@ const { expected = 0, unexpected = 0, flaky = 0, skipped = 0, duration = 0 } = r
 
 const failed = [];
 const flakyTests = [];
+const knownDefects = [];
 const walk = (suite, path) => {
   for (const spec of suite.specs ?? []) {
     for (const t of spec.tests ?? []) {
       const name = [...path, spec.title].filter(Boolean).join(' › ');
       if (t.status === 'unexpected') failed.push(`${name} (${spec.file}:${spec.line})`);
+      if (t.status === 'expected' && t.expectedStatus === 'failed') knownDefects.push(name);
       if (t.status === 'flaky') flakyTests.push(`${name} (${spec.file}:${spec.line})`);
     }
   }
@@ -35,6 +37,14 @@ if (flakyTests.length) {
     '### Flaky (passed on retry; log in docs/FLAKY.md)',
     '',
     ...flakyTests.map((f) => `- ${f}`),
+    '',
+  );
+}
+if (knownDefects.length) {
+  lines.push(
+    '### Known defects (expected to fail, counted as passed; see docs/KNOWN_DEFECTS.md)',
+    '',
+    ...[...new Set(knownDefects)].map((d) => `- ${d}`),
     '',
   );
 }

@@ -19,17 +19,25 @@ npm run report        # open the HTML report
 
 ## What it covers
 
-15 `@smoke` tests on the critical journeys, run on every pull request:
+28 `@smoke` tests on the critical journeys, 16 through the browser and 12 directly against the API, run on every pull request:
 
-| Area      | Tests                                                                                        |
-| --------- | -------------------------------------------------------------------------------------------- |
-| Catalogue | home page lists products, search finds a product, empty search state, product details dialog |
-| Accounts  | register, log in, wrong password rejected, log out, login form                               |
-| Basket    | add from catalogue, items and total, increase quantity, remove item                          |
-| Checkout  | basket leads to address selection                                                            |
-| Feedback  | submit feedback (solves the CAPTCHA)                                                         |
+| Area              | Tests                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Catalogue         | home page lists products, search finds a product, empty search state, product details dialog                        |
+| Accounts          | register, log in, wrong password rejected, log out, login form                                                      |
+| Basket            | add from catalogue, items and total, increase quantity, remove item                                                 |
+| Checkout          | basket leads to address selection                                                                                   |
+| Payment           | pay by card from basket to confirmation, exact total charged, order appears in the history                          |
+| Feedback          | submit feedback (solves the CAPTCHA)                                                                                |
+| API: accounts     | login, wrong password, duplicate email                                                                              |
+| API: orders       | basket contents, stock limit, order total and emptied basket                                                        |
+| API: access rules | login required for basket and checkout; users cannot read each other's address, card or basket; card numbers masked |
 
-Stability: 150 of 150 passed with `--repeat-each=10` across 4 parallel workers. Each test creates its own user through the API, so tests never share state.
+**It catches a real access bug** that Juice Shop contains on purpose: any signed-in user can read another user's basket. The check stays in the suite, marked as a known defect: see [docs/KNOWN_DEFECTS.md](docs/KNOWN_DEFECTS.md).
+
+Not covered yet: performance, accessibility, and browsers other than Chromium.
+
+Stability: 280 of 280 runs gave the expected result with `--repeat-each=10` across 4 parallel workers (2026-12-29, local), including 10 runs of the known-defect check. Each test creates its own user through the API, so tests never share state.
 
 ## How the framework works
 

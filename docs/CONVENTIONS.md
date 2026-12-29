@@ -8,6 +8,13 @@
 - No fixed sleeps (`waitForTimeout`). Use web-first assertions (`await expect(locator)...`).
 - Set up state through the API or cookies, not by clicking through the UI, unless the UI is what is under test.
 
+## API tests
+
+- They live in `tests/api/` and use `apiUser`, which has a token but opens no browser.
+- Check the status code and the fields that matter to a customer (price, quantity, owner), not the whole body.
+- Every endpoint that returns personal data gets an access check with `otherUser`.
+- A real bug the app will not fix yet is marked `test.fail()` and listed in `docs/KNOWN_DEFECTS.md`. Never delete or weaken the check.
+
 ## Locators, in this order
 
 1. `getByRole` (with an accessible name)

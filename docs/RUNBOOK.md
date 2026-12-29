@@ -33,6 +33,7 @@ Decide which it is:
 
 ## 4. Environment problem
 
+- `Initialize containers` failed with "Docker pull failed" → the image registry could not be reached, and no test ran. Use **Re-run failed jobs** once. If it fails again, check the registry's status page. Add a line to the log below.
 - `Wait for Juice Shop` step timed out → the app container did not start. Re-run the job; if it persists, check the image tag in `ci.yml`.
 - `Check container matches @playwright/test` failed → `@playwright/test` was upgraded without the CI image. Set `PLAYWRIGHT_VERSION` and the `container.image` tag in `ci.yml` to the same version.
 - GitHub itself is having trouble → check githubstatus.com, then re-run.
@@ -46,3 +47,11 @@ Decide which it is:
 
 - Pull requests: the author sees the red check.
 - `main` and the nightly run: GitHub emails whoever triggered the run, and a Slack message is posted if the `SLACK_WEBHOOK_URL` repository secret is set.
+
+## Red run log
+
+Every red run on `main` or the nightly schedule gets a line here, whatever the cause.
+
+| Run                                                                                      | Cause                                                | Tests at fault | Action                                         | Triaged    |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------- | -------------- | ---------------------------------------------- | ---------- |
+| [2026-12-24](https://github.com/StratumQE/playwright-saas-demo/actions/runs/51503479701) | Docker image pull failed on shard 1 after 3 attempts | None           | Next nightly run passed; added step 4 guidance | 2026-12-29 |

@@ -1,9 +1,11 @@
 import { test as base, expect } from '@playwright/test';
 import { BasketPage } from '../pages/BasketPage';
+import { CheckoutPage } from '../pages/CheckoutPage';
 import { ContactPage } from '../pages/ContactPage';
 import { HomePage } from '../pages/HomePage';
 import { LoginPage } from '../pages/LoginPage';
 import { NavBar } from '../pages/NavBar';
+import { OrderHistoryPage } from '../pages/OrderHistoryPage';
 import { ProductDialog } from '../pages/ProductDialog';
 import { RegisterPage } from '../pages/RegisterPage';
 import { JuiceShopApi, type SignedInUser } from '../utils/api';
@@ -13,6 +15,10 @@ type Fixtures = {
   api: JuiceShopApi;
   /** A fresh user that exists in the app but is not logged in. */
   registeredUser: Credentials;
+  /** A fresh user with an API token. No browser: use it for API tests. */
+  apiUser: SignedInUser;
+  /** A second, unrelated user, for checking that one user cannot reach another's data. */
+  otherUser: SignedInUser;
   /** A fresh user, logged in through the API; the browser starts already signed in. */
   signedInUser: SignedInUser;
   homePage: HomePage;
@@ -21,6 +27,8 @@ type Fixtures = {
   navBar: NavBar;
   productDialog: ProductDialog;
   basketPage: BasketPage;
+  checkoutPage: CheckoutPage;
+  orderHistoryPage: OrderHistoryPage;
   contactPage: ContactPage;
 };
 
@@ -48,10 +56,19 @@ export const test = base.extend<Fixtures>({
     await use(creds);
   },
 
-  // Logs in through the API, then hands the session to the browser the same way the app does
+  apiUser: async ({ api, registeredUser }, use) => {
+    await use(await api.login(registeredUser));
+  },
+
+  otherUser: async ({ api }, use) => {
+    const creds = newCredentials();
+    await api.registerUser(creds);
+    await use(await api.login(creds));
+  },
+
+  // Takes a user logged in through the API, then hands the session to the browser the same way the app does
   // (token cookie + localStorage, basket id in sessionStorage). Skips the login screen entirely.
-  signedInUser: async ({ api, registeredUser, context, baseURL }, use) => {
-    const user = await api.login(registeredUser);
+  signedInUser: async ({ apiUser: user, context, baseURL }, use) => {
     await context.addCookies([{ name: 'token', value: user.token, url: baseURL! }]);
     await context.addInitScript(
       ([token, basketId]) => {
@@ -69,6 +86,8 @@ export const test = base.extend<Fixtures>({
   navBar: async ({ page }, use) => use(new NavBar(page)),
   productDialog: async ({ page }, use) => use(new ProductDialog(page)),
   basketPage: async ({ page }, use) => use(new BasketPage(page)),
+  checkoutPage: async ({ page }, use) => use(new CheckoutPage(page)),
+  orderHistoryPage: async ({ page }, use) => use(new OrderHistoryPage(page)),
   contactPage: async ({ page }, use) => use(new ContactPage(page)),
 });
 
